@@ -84,7 +84,7 @@ def dispatch(d):
                 elif name == 'wisdom_chapter':
                     result = wisdom.entry(c, a)
                 elif name == 'wisdom_state':
-                    result = wisdom.state(c)
+                    result = dict(wisdom.state(c), switches=server.reader_switches())
                 elif name == 'wisdom_import':
                     raw = base64.b64decode(a['zip_base64'], validate=True)
                     result = library.stage(c, raw)

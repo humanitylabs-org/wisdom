@@ -700,6 +700,8 @@ async function postRequest(body){
  // Search (owner request, 12 Oct). Tap a highlight to get drag handles that grow or shrink it word by word, plus
  // Copy, Search and Remove highlight. Search opens Wizard Search on its own desk beside Wisdom.
  const HL_MIN=5;
+// wisdom#21 (switch wisdom:desktop-select-no-autosave): a mouse selection never saves itself; Copy only copies.
+const deskSelect=()=>data?.switches?.['desktop-select-no-autosave']===true;
  const flowOf=r=>r?.querySelector('.wb-flow');
 // Keep existing body offsets stable. The opening quote occupies the range AFTER
 // the body in the highlight index, although its slide appears before it visually.
@@ -737,7 +739,7 @@ function highlightNodes(flow){
  function selectionWord(r,i){
   if(i<0)return;
   const L=words();
-  if(hlSel){hlSel.c=i;const a=L[Math.min(hlSel.a,i)],b=L[Math.max(hlSel.a,i)];paint(r,{start:a.s,end:b.e,pending:Math.abs(i-hlSel.a)+1<HL_MIN});return}
+  if(hlSel){hlSel.c=i;const a=L[Math.min(hlSel.a,i)],b=L[Math.max(hlSel.a,i)];paint(r,{start:a.s,end:b.e,pending:Math.abs(i-hlSel.a)+1<HL_MIN||!!hlSel.keep});return}
   if(!hlHandle||!hlAct)return;
   let s=hlAct.start,e=hlAct.end;
   if(hlHandle.end){const first=L.find(w=>w.s>=s);e=Math.max(L[i].e,first?first.e:e)}else{const last=[...L].reverse().find(w=>w.e<=e);s=Math.min(L[i].s,last?last.s:s)}
@@ -871,7 +873,7 @@ function highlightNodes(flow){
  }
  function deactivate(){if(!hlAct)return;hlAct=null;const r=reader();hidePop();if(r)paint(r)}
  // A short selection: shown with handles and the pop-up, saved only if the reader taps Highlight.
- function select(r,s,e){hlAct={id:'sel',pending:true,start:s,end:e};paint(r);showActive()}
+ function select(r,s,e,keep){hlAct={id:'sel',pending:true,start:s,end:e,keep:!!keep};paint(r);showActive()}
  // Look up always explains this passage with the independent fast AI route.
  // The explanation streams into the popover; only the validated final text is kept.
  // Successes are edition/context keyed; closed or superseded popovers stay closed.
@@ -962,7 +964,7 @@ function highlightNodes(flow){
     if(cur.id>0)anchor.highlight_id=cur.id;
     deactivate();WisdomDiscussion.open(anchor);
     // Preserve the existing auto-highlight, but never reopen its toolbar on a late save.
-    if(cur.pending)commit(r,cur.start,cur.end,undefined,{activate:false,quiet:true});
+    if(cur.pending&&!cur.keep)commit(r,cur.start,cur.end,undefined,{activate:false,quiet:true});
     return;
    }
    if(act==='copy'){const ok=await copyText(textFor(flowOf(r),cur.start,cur.end));toast(ok?'Copied.':'Couldn’t copy. Try again.');deactivate();return}
@@ -1008,10 +1010,10 @@ function highlightNodes(flow){
  // Long-press on a word starts a selection; dragging extends it word by word; lifting saves it.
  function pressStart(r,ev){
   clearTimeout(hlPress);if(!ev.target.closest(HL_ROOTS)||ev.target.closest('a,button'))return;
-  const x=ev.clientX,y=ev.clientY,id=ev.pointerId,stage=r.querySelector('.wb-stage');
+  const x=ev.clientX,y=ev.clientY,id=ev.pointerId,mouse=ev.pointerType==='mouse',stage=r.querySelector('.wb-stage');
   hlPress=setTimeout(()=>{
    if(!drag||drag.on)return;const i=wordAt(x,y);if(i<0)return;
-   drag=null;if(glossOpen())closeGloss();deactivate();hlSel={a:i,c:i,id};buzz();try{stage.setPointerCapture(id)}catch{}
+   drag=null;if(glossOpen())closeGloss();deactivate();hlSel={a:i,c:i,id,keep:mouse&&deskSelect()};buzz();try{stage.setPointerCapture(id)}catch{}
    const w=words()[i];paint(r,{start:w.s,end:w.e,pending:HL_MIN>1});
   },420);
  }
@@ -1023,9 +1025,9 @@ function highlightNodes(flow){
  }
  function pressEnd(r,ev){
   clearTimeout(hlPress);hlPress=0;if(!hlSel||(ev&&ev.pointerId!==hlSel.id))return false;clearCorner();
-  const L=words(),n=Math.abs(hlSel.c-hlSel.a)+1,a=L[Math.min(hlSel.a,hlSel.c)],b=L[Math.max(hlSel.a,hlSel.c)];hlSel=null;
+  const L=words(),n=Math.abs(hlSel.c-hlSel.a)+1,a=L[Math.min(hlSel.a,hlSel.c)],b=L[Math.max(hlSel.a,hlSel.c)],keep=!!hlSel.keep;hlSel=null;
   suppressClick=true;setTimeout(()=>suppressClick=false,80);
-  if(n>=HL_MIN)commit(r,a.s,b.e,undefined);else select(r,a.s,b.e);return true;
+  if(n>=HL_MIN&&!keep)commit(r,a.s,b.e,undefined);else select(r,a.s,b.e,keep);return true;
  }
  var glossHist=false,glossBack=false,gpSel=false;
  const COPYABLE='.wb-glosspop';
@@ -1083,7 +1085,7 @@ function highlightNodes(flow){
   if(!stage._wbSwallow){stage._wbSwallow=1;stage.addEventListener('click',ev=>{if(suppressClick){ev.stopPropagation();ev.preventDefault()}},true)}
   stage.onpointermove=ev=>{if(pressMove(r,ev))return;
    if(mouseSel&&ev.pointerId===mouseSel.id){if(Math.hypot(ev.clientX-mouseSel.x,ev.clientY-mouseSel.y)<5)return;const m=mouseSel;mouseSel=null;clearTimeout(hlPress);drag=null;
-    const i=m.i>=0?m.i:wordAt(ev.clientX,ev.clientY);if(i<0)return;if(glossOpen())closeGloss();deactivate();hlSel={a:i,c:i,id:ev.pointerId};try{stage.setPointerCapture(ev.pointerId)}catch{}
+    const i=m.i>=0?m.i:wordAt(ev.clientX,ev.clientY);if(i<0)return;if(glossOpen())closeGloss();deactivate();hlSel={a:i,c:i,id:ev.pointerId,keep:deskSelect()};try{stage.setPointerCapture(ev.pointerId)}catch{}
     const w=words()[i];paint(r,{start:w.s,end:w.e,pending:HL_MIN>1});selectionWord(r,wordAt(ev.clientX,ev.clientY));return}
    if(!drag||drag.mouse)return;if(Math.hypot(ev.clientX-drag.x,ev.clientY-drag.y)>10)clearTimeout(hlPress);const dx=ev.clientX-drag.x,dy=ev.clientY-drag.y;if(!drag.on&&Math.abs(dx)>(drag.ctl?CTL_SLOP:8)&&Math.abs(dx)>Math.abs(dy)){drag.on=true;try{stage.setPointerCapture(ev.pointerId)}catch{}}if(drag.on){const edge=(page===0&&dx>0&&!r.dataset.prevRoute)||(page>=pages-1&&dx<0&&!r.querySelector('.wb-next'));track.style.transition='none';track.style.transform=`translate3d(${-page*pageW+(edge?dx/3:dx)}px,0,0)`}};
   const up=ev=>{if(!drag)return;const d=drag;drag=null;if(!d.on)return;suppressClick=true;setTimeout(()=>suppressClick=false,60);const dx=ev.clientX-d.x,v=Math.abs(dx)/Math.max(1,Date.now()-d.t);if(dx<-50||(dx<-12&&v>.45))step(1);else if(dx>50||(dx>12&&v>.45))step(-1);else go(page)};
@@ -1094,7 +1096,7 @@ function highlightNodes(flow){
   stage.onclick=ev=>{
    if(suppressClick||ev.target.closest('a,button'))return;
    // Desktop double-click selects the word (click detail, since a repaint between the clicks can drop dblclick).
-   if(lastPointer==='mouse'&&ev.detail===2&&ev.target.closest(HL_ROOTS)&&!ev.target.closest('mark.wb-hl')){const i=wordAt(ev.clientX,ev.clientY);if(i>=0){if(glossOpen())closeGloss();const w=words()[i];select(r,w.s,w.e);return}}
+   if(lastPointer==='mouse'&&ev.detail===2&&ev.target.closest(HL_ROOTS)&&!ev.target.closest('mark.wb-hl')){const i=wordAt(ev.clientX,ev.clientY);if(i>=0){if(glossOpen())closeGloss();const w=words()[i];select(r,w.s,w.e,deskSelect());return}}
    // A glossed phrase opens its translation; with one open, a tap elsewhere only closes it.
    // A tap on a glossed drop cap reports the paragraph as its click target; the hit test finds the gloss.
    const gl=ev.target.closest('.wb-gloss')||document.elementFromPoint(ev.clientX,ev.clientY)?.closest('.wb-flow .wb-gloss');
