@@ -97,7 +97,11 @@
     syncHold();
   }
   function syncHold() {
-    const unsaved = busy || (nativePending && loading) || active.size > 0 || Object.values(persisted).some(d => d && (d.text || d.pending));
+    // Hold only what a reload would lose: a send in flight, a live reply, the Chats handoff, or a
+    // draft this device refused to store. Drafts already saved here (also `pending` ones, which
+    // reopen with Retry delivery) survive a reload, so they never hold shell updates (wisdom#23).
+    const unstored = !!storageWarning && Object.values(persisted).some(d => d && (d.text || d.pending));
+    const unsaved = busy || (nativePending && loading) || active.size > 0 || unstored;
     if (unsaved && !updateHold && window.WizardApp?.update) updateHold = WizardApp.update.hold('Wisdom discussion draft or reply');
     if (!unsaved && updateHold) { updateHold.release(); updateHold = null; }
     if (active.size && (!opened || view === 'list') && !monitor) monitor = setTimeout(async () => {

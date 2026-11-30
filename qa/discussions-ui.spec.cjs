@@ -63,10 +63,10 @@ const server = http.createServer(async(req,res)=>{
    assert.deepEqual(await page.locator('.wd-chip').allTextContents(),['Explain','Simplify','Example','Challenge']);assert.equal(await page.locator('textarea').inputValue(),'Explain','chip inserts its one word, nothing longer');checks.push(width+': chips are one-word commands');
    await page.locator('textarea').fill('');
    await page.locator('textarea').fill('Keep my draft');
-   await page.locator('.wd-close').click();assert(await page.evaluate(()=>held>0));
+   await page.locator('.wd-close').click();assert(await page.evaluate(()=>held===0),'a draft saved on the device does not hold updates (wisdom#23)');
    await page.evaluate(()=>WisdomDiscussion.open(anchor));assert.equal(await page.locator('textarea').inputValue(),'Keep my draft');
    await page.reload();await page.evaluate(id=>WisdomDiscussion.open({id}),id);assert.equal(await page.locator('textarea').inputValue(),'Keep my draft');
-   checks.push(width+': draft survives close, reopen, reload; update held');
+   checks.push(width+': draft survives close, reopen, reload; saved draft does not hold updates');
    await page.locator('.wd-web input').check();await page.locator('.wd-send').click();await page.waitForFunction(()=>document.querySelector('.wd-send').textContent==='Stop');
    assert.equal(asks.at(-1).web_enabled,true);
    await page.locator('textarea').fill('Follow up with care');await page.locator('textarea').evaluate(e=>{e.focus();e.setSelectionRange(4,7)});
