@@ -85,6 +85,10 @@
   let loading = false, busy = false, pollError = '', actionError = '', retryAction, turnVersion = 0;
   let persisted = {}, storageWarning = '', currentKey = null, lastAnchor = null;
   const active = new Set();
+  // Replies this page asked for. A reply the box lists as running from before this load (a stuck or
+  // finished-elsewhere run) is saved on the box as it arrives, so it never holds shell updates (wisdom#23).
+  const mine = new Set();
+  const ownReplying = () => [...mine].some(id => active.has(id));
   const draft = () => currentKey ? (persisted[currentKey] ||= {}) : {};
   const storageKey = () => 'wisdom.discussions.v1:' + base.pathname;
   function loadLocal() {
@@ -97,14 +101,16 @@
     syncHold();
   }
   function syncHold() {
-    // Hold only what a reload would lose: a send in flight, a live reply, the Chats handoff, or a
-    // draft this device refused to store. Drafts already saved here (also `pending` ones, which
-    // reopen with Retry delivery) survive a reload, so they never hold shell updates (wisdom#23).
+    // Hold only what a reload would lose: a send in flight, a reply this page asked for, the Chats
+    // handoff, or a draft this device refused to store. Drafts already saved here (also `pending`
+    // ones, which reopen with Retry delivery) survive a reload, so they never hold shell updates;
+    // neither does a reply the box already listed as running when Wisdom loaded (wisdom#23).
+    for (const id of mine) if (!active.has(id) && !busy) mine.delete(id);
     const unstored = !!storageWarning && Object.values(persisted).some(d => d && (d.text || d.pending));
-    const unsaved = busy || (nativePending && loading) || active.size > 0 || unstored;
+    const unsaved = busy || (nativePending && loading) || ownReplying() || unstored;
     if (unsaved && !updateHold && window.WizardApp?.update) updateHold = WizardApp.update.hold('Wisdom discussion draft or reply');
     if (!unsaved && updateHold) { updateHold.release(); updateHold = null; }
-    if (active.size && (!opened || view === 'list') && !monitor) monitor = setTimeout(async () => {
+    if (ownReplying() && (!opened || view === 'list') && !monitor) monitor = setTimeout(async () => {
       monitor = null;
       try { await refresh(); } catch (_) { /* Preserve hold until completion is confirmed. */ }
       syncHold();
@@ -519,7 +525,7 @@
     if (!text && !local.pending) return;
     const payload = local.pending || {question:text, request_id:crypto.randomUUID(), web_enabled:web.checked};
     const turnAt = ++turnVersion;
-    local.pending = payload; local.anchor = lastAnchor; saveLocal(); busy = true; actionError = ''; retryAction = null; clearTimeout(timer);
+    mine.add(id); local.pending = payload; local.anchor = lastAnchor; busy = true; saveLocal(); actionError = ''; retryAction = null; clearTimeout(timer);
     setExpanded(true); renderState();
     try {
       const accepted = await api(route(id) + '/ask', payload); if (turnAt === turnVersion) cacheThread(accepted);

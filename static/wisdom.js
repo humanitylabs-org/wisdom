@@ -478,8 +478,10 @@ const Wisdom = (() => {
   updateHold?.release();updateHold=reason?WizardApp.update.hold(reason):null;
   // Each edit reacquires its hold: a previous keep acknowledgement never covers new text.
   requestDraftHold?.release();requestDraftHold=null;
-  if(reqState.phase!=='sending')keepRequestDraft();
-  if(!reqState.seq&&reqState.phase!=='sent'&&!!reqState.text)requestDraftHold=WizardApp.update.hold('Wisdom unsent request',{keep:keepRequestDraft});
+  // A request draft saved on this device reopens in the Request sheet after a reload, so it holds nothing;
+  // only one the device refused to store holds the update (wisdom#23: the shell's frame ignores keep).
+  const kept=reqState.phase!=='sending'&&keepRequestDraft()==='kept';
+  if(!kept&&!reqState.seq&&reqState.phase!=='sent'&&!!reqState.text)requestDraftHold=WizardApp.update.hold('Wisdom unsent request',{keep:keepRequestDraft});
  }
  function paintSheet(){
   syncUpdateHold();
