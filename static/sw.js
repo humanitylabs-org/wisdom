@@ -43,6 +43,6 @@ self.WIZ_OFFLINE_CONFIG = {
     "/wizard-os-home/core/app-client.js",
     "/wizard-os-home/core/app-identity.js"
   ],
-  "version": "143ece128c380bb01d6e"
+  "version": "8fcd1714176f76c5cdfc"
 };
 importScripts("./offline-sw.js");
