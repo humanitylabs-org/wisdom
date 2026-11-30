@@ -10,8 +10,8 @@
   "categories": [
     "books"
   ],
-  "tipi_version": 21,
-  "version": "0.4.0-private.41",
+  "tipi_version": 23,
+  "version": "0.4.0-private.42",
   "source": "https://github.com/humanitylabs-org/wisdom",
   "exposable": false,
   "supported_architectures": [
