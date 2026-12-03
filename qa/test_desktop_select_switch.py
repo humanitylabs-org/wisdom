@@ -1,4 +1,4 @@
-"""wisdom#21: the desktop-select switch is declared off by default, linked to its issue, and reaches the reader."""
+"""wisdom#21: desktop selection never auto-saves, for everyone. The switch is gone and its saved value is cleared."""
 import json
 import os
 import tempfile
@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 
-class DesktopSelectSwitch(unittest.TestCase):
+class DesktopSelectAlwaysOn(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix='wisdom-21-')
         self.old = os.environ.get('WIZARD_SWITCHES_DIR')
@@ -21,19 +21,22 @@ class DesktopSelectSwitch(unittest.TestCase):
             os.environ['WIZARD_SWITCHES_DIR'] = self.old
         self.tmp.cleanup()
 
-    def test_declared_off_and_linked(self):
-        sw = next(s for s in self.server.SWITCHES if s['id'] == 'desktop-select-no-autosave')
-        self.assertIs(sw['default'], False)
-        self.assertIn('humanitylabs-org/wisdom#21', sw['issues'])
-        self.assertEqual(self.server.reader_switches()['desktop-select-no-autosave'], False)
+    def test_switch_removed(self):
+        self.assertNotIn('desktop-select-no-autosave', [s['id'] for s in self.server.SWITCHES])
+        self.assertEqual(self.server.switches_doc()['switches'], [])
 
-    def test_reader_sees_the_box_state(self):
-        Path(self.tmp.name, 'switches.json').write_text(json.dumps({'desktop-select-no-autosave': True}))
-        self.assertIs(self.server.reader_switches()['desktop-select-no-autosave'], True)
+    def test_stored_value_cleared(self):
+        f = Path(self.tmp.name, 'switches.json')
+        f.write_text(json.dumps({'desktop-select-no-autosave': True, 'other': False}))
+        self.server.retire_switches()
+        self.assertEqual(json.loads(f.read_text()), {'other': False})
+        self.server.retire_switches()  # idempotent
 
-    def test_reader_gates_on_the_switch(self):
+    def test_reader_always_keeps_mouse_selections(self):
         js = Path(__file__).resolve().parents[1].joinpath('static/wisdom.js').read_text()
-        self.assertIn("data?.switches?.['desktop-select-no-autosave']===true", js)
+        self.assertNotIn('desktop-select-no-autosave', js)
+        self.assertNotIn('deskSelect', js)
+        self.assertIn('keep:mouse}', js)
         self.assertIn('if(n>=HL_MIN&&!keep)commit(', js)
         self.assertIn('if(cur.pending&&!cur.keep)commit(', js)
 
