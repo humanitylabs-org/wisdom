@@ -324,7 +324,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(405, {'error': 'Use POST for stateless MCP'})
         if path == '/api/wisdom/metadata':
             with db() as c:
-                return self.send(200, dict(wisdom.state(c, metadata=True), switches=reader_switches()))
+                return self.send(200, wisdom.state(c, metadata=True))
         match = re.fullmatch(r'/api/wisdom/chapter/([a-z0-9-]{1,64})', path)
         if match:
             with db() as c:
@@ -334,7 +334,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(404, {'error': 'Chapter unavailable; reopen your library'})
         if path == '/api/wisdom':
             with library.LOCK, db() as c:
-                return self.send(200, dict(wisdom.state(c), switches=reader_switches()))
+                return self.send(200, wisdom.state(c))
         if path == '/api/discussions' or re.fullmatch(r'/api/discussions/[a-f0-9]{32}', path):
             with db() as c:
                 c.row_factory = sqlite3.Row
@@ -564,6 +564,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     init()
+    retire_switches()
     ThreadingHTTPServer(('0.0.0.0' if os.environ.get('WISDOM_CONTAINER') == '1' else '127.0.0.1', PORT), Handler).serve_forever()
 
 # ---- wizard.app-switches/1 ------------------------------------------------------------------------------------------
@@ -582,12 +583,7 @@ import threading as _sw_threading
 from pathlib import Path as _SwPath
 from urllib.parse import urlsplit as _sw_urlsplit
 
-SWITCHES = [
-    {'id': 'desktop-select-no-autosave', 'name': 'Desktop: selecting text never saves a highlight',
-     'description': 'With a mouse or trackpad, a selection of any length stays a selection: Copy only copies and '
-                    'Highlight saves it. Phones keep saving a long-press drag of 5+ words at once.',
-     'default': False, 'issues': ['humanitylabs-org/wisdom#21']},
-]
+SWITCHES = []
 _SW_CONTRACT = 'wizard.app-switches/1'
 _SW_ROUTE = _sw_re.compile(r'(?:/[a-z0-9][a-z0-9-]{0,62})?/api/switches/?')
 _SW_LOCAL = {'localhost', '127.0.0.1', '::1', '[::1]', '0.0.0.0'}
@@ -614,11 +610,6 @@ def switches_doc():
 
 def switch_on(switch_id):
     return next((s['on'] for s in switches_doc()['switches'] if s['id'] == switch_id), False)
-
-
-def reader_switches():
-    """The switches the reader page acts on, as {id: on}, carried in its own state (no owner header needed to read)."""
-    return {s['id']: s['on'] for s in switches_doc()['switches']}
 
 
 def _sw_set(switch_id, on):
@@ -719,6 +710,24 @@ def wizard_switches_install(handler_cls):
         setattr(handler_cls, method, wrapped)
     return handler_cls
 # ---- end wizard.app-switches/1 ---------------------------------------------------------------------------------------
+
+# Switches whose feature is now on for everyone: their saved owner value is cleared on start.
+RETIRED_SWITCHES = ('desktop-select-no-autosave',)  # humanitylabs-org/wisdom#21
+
+
+def retire_switches():
+    with _sw_lock:
+        saved = _sw_saved()
+        if not any(k in saved for k in RETIRED_SWITCHES):
+            return
+        f = _sw_file()
+        tmp = f.with_name(f.name + '.tmp')
+        try:
+            tmp.write_text(_sw_json.dumps({k: v for k, v in saved.items() if k not in RETIRED_SWITCHES}))
+            _sw_os.replace(tmp, f)
+        except OSError:
+            pass  # unknown ids are ignored anyway; never block start-up on a read-only data dir
+
 
 wizard_switches_install(Handler)
 

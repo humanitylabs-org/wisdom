@@ -702,8 +702,7 @@ async function postRequest(body){
  // Search (owner request, 12 Oct). Tap a highlight to get drag handles that grow or shrink it word by word, plus
  // Copy, Search and Remove highlight. Search opens Wizard Search on its own desk beside Wisdom.
  const HL_MIN=5;
-// wisdom#21 (switch wisdom:desktop-select-no-autosave): a mouse selection never saves itself; Copy only copies.
-const deskSelect=()=>data?.switches?.['desktop-select-no-autosave']===true;
+// wisdom#21: a mouse selection never saves itself at any length; Copy only copies and Highlight saves. Touch unchanged.
  const flowOf=r=>r?.querySelector('.wb-flow');
 // Keep existing body offsets stable. The opening quote occupies the range AFTER
 // the body in the highlight index, although its slide appears before it visually.
@@ -1015,7 +1014,7 @@ function highlightNodes(flow){
   const x=ev.clientX,y=ev.clientY,id=ev.pointerId,mouse=ev.pointerType==='mouse',stage=r.querySelector('.wb-stage');
   hlPress=setTimeout(()=>{
    if(!drag||drag.on)return;const i=wordAt(x,y);if(i<0)return;
-   drag=null;if(glossOpen())closeGloss();deactivate();hlSel={a:i,c:i,id,keep:mouse&&deskSelect()};buzz();try{stage.setPointerCapture(id)}catch{}
+   drag=null;if(glossOpen())closeGloss();deactivate();hlSel={a:i,c:i,id,keep:mouse};buzz();try{stage.setPointerCapture(id)}catch{}
    const w=words()[i];paint(r,{start:w.s,end:w.e,pending:HL_MIN>1});
   },420);
  }
@@ -1087,7 +1086,7 @@ function highlightNodes(flow){
   if(!stage._wbSwallow){stage._wbSwallow=1;stage.addEventListener('click',ev=>{if(suppressClick){ev.stopPropagation();ev.preventDefault()}},true)}
   stage.onpointermove=ev=>{if(pressMove(r,ev))return;
    if(mouseSel&&ev.pointerId===mouseSel.id){if(Math.hypot(ev.clientX-mouseSel.x,ev.clientY-mouseSel.y)<5)return;const m=mouseSel;mouseSel=null;clearTimeout(hlPress);drag=null;
-    const i=m.i>=0?m.i:wordAt(ev.clientX,ev.clientY);if(i<0)return;if(glossOpen())closeGloss();deactivate();hlSel={a:i,c:i,id:ev.pointerId,keep:deskSelect()};try{stage.setPointerCapture(ev.pointerId)}catch{}
+    const i=m.i>=0?m.i:wordAt(ev.clientX,ev.clientY);if(i<0)return;if(glossOpen())closeGloss();deactivate();hlSel={a:i,c:i,id:ev.pointerId,keep:true};try{stage.setPointerCapture(ev.pointerId)}catch{}
     const w=words()[i];paint(r,{start:w.s,end:w.e,pending:HL_MIN>1});selectionWord(r,wordAt(ev.clientX,ev.clientY));return}
    if(!drag||drag.mouse)return;if(Math.hypot(ev.clientX-drag.x,ev.clientY-drag.y)>10)clearTimeout(hlPress);const dx=ev.clientX-drag.x,dy=ev.clientY-drag.y;if(!drag.on&&Math.abs(dx)>(drag.ctl?CTL_SLOP:8)&&Math.abs(dx)>Math.abs(dy)){drag.on=true;try{stage.setPointerCapture(ev.pointerId)}catch{}}if(drag.on){const edge=(page===0&&dx>0&&!r.dataset.prevRoute)||(page>=pages-1&&dx<0&&!r.querySelector('.wb-next'));track.style.transition='none';track.style.transform=`translate3d(${-page*pageW+(edge?dx/3:dx)}px,0,0)`}};
   const up=ev=>{if(!drag)return;const d=drag;drag=null;if(!d.on)return;suppressClick=true;setTimeout(()=>suppressClick=false,60);const dx=ev.clientX-d.x,v=Math.abs(dx)/Math.max(1,Date.now()-d.t);if(dx<-50||(dx<-12&&v>.45))step(1);else if(dx>50||(dx>12&&v>.45))step(-1);else go(page)};
@@ -1098,7 +1097,7 @@ function highlightNodes(flow){
   stage.onclick=ev=>{
    if(suppressClick||ev.target.closest('a,button'))return;
    // Desktop double-click selects the word (click detail, since a repaint between the clicks can drop dblclick).
-   if(lastPointer==='mouse'&&ev.detail===2&&ev.target.closest(HL_ROOTS)&&!ev.target.closest('mark.wb-hl')){const i=wordAt(ev.clientX,ev.clientY);if(i>=0){if(glossOpen())closeGloss();const w=words()[i];select(r,w.s,w.e,deskSelect());return}}
+   if(lastPointer==='mouse'&&ev.detail===2&&ev.target.closest(HL_ROOTS)&&!ev.target.closest('mark.wb-hl')){const i=wordAt(ev.clientX,ev.clientY);if(i>=0){if(glossOpen())closeGloss();const w=words()[i];select(r,w.s,w.e,true);return}}
    // A glossed phrase opens its translation; with one open, a tap elsewhere only closes it.
    // A tap on a glossed drop cap reports the paragraph as its click target; the hit test finds the gloss.
    const gl=ev.target.closest('.wb-gloss')||document.elementFromPoint(ev.clientX,ev.clientY)?.closest('.wb-flow .wb-gloss');
