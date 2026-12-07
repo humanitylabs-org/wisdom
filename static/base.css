@@ -24,6 +24,8 @@
 :root[data-theme="dark"][data-section="wisdom"]{--bg:#121212;--surface:#121212;--raised:#1d1d1d;--line:#2a2a2a;--media-line:#2a2a2a;--accent:#ff7a3d;--accent-ink:#1a0900;--accent-soft:rgba(255,122,61,.15)}
 
 *{box-sizing:border-box}
+/* wisdom#31: floating text panels (top bar, view tabs, nav bar) paint their tint over this opaque base, never over the page. */
+:root{--app-panel:var(--wz-panel,var(--wz-base,var(--bg)))}
 html{background:var(--bg);-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 var(--sans);overflow-x:clip;-webkit-font-smoothing:antialiased}
 button,input,textarea,select{font:inherit;color:inherit}
@@ -90,7 +92,7 @@ form>.primary{margin-top:18px}
 .main{min-width:0;min-height:100dvh;padding-bottom:48px;border-left:1px solid var(--line);border-right:1px solid var(--line)}
 
 /* Sticky translucent header */
-.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:4px;min-height:var(--top);padding:env(safe-area-inset-top) 8px 0 16px;border-bottom:1px solid var(--line);background:var(--bg);background:color-mix(in srgb,var(--bg) 86%,transparent);-webkit-backdrop-filter:saturate(180%) blur(14px);backdrop-filter:saturate(180%) blur(14px)}
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:4px;min-height:var(--top);padding:env(safe-area-inset-top) 8px 0 16px;border-bottom:1px solid var(--line);background:var(--bg);background:linear-gradient(color-mix(in srgb,var(--bg) 86%,transparent),color-mix(in srgb,var(--bg) 86%,transparent)),var(--app-panel)}
 .topbar.flush{border-bottom-color:transparent}
 .topbar h1{font-size:20px;white-space:nowrap}
 .topbar .spacer{flex:1}
@@ -183,7 +185,7 @@ form>.primary{margin-top:18px}
  .app-layout{display:block}
  .sidebar{position:static;height:0;padding:0;overflow:visible}
  .brand{display:none}
- .nav{position:fixed;left:0;right:0;bottom:0;z-index:30;flex-direction:row;align-items:stretch;gap:0;padding:0 4px env(safe-area-inset-bottom);border-top:1px solid var(--line);background:var(--bg);background:color-mix(in srgb,var(--bg) 96%,transparent)}
+ .nav{position:fixed;left:0;right:0;bottom:0;z-index:30;flex-direction:row;align-items:stretch;gap:0;padding:0 4px env(safe-area-inset-bottom);border-top:1px solid var(--line);background:var(--bg);background:linear-gradient(color-mix(in srgb,var(--bg) 96%,transparent),color-mix(in srgb,var(--bg) 96%,transparent)),var(--app-panel)}
  .nav-item,.nav-item:hover{flex:1;flex-direction:column;justify-content:center;gap:2px;width:auto;min-height:56px;padding:4px 0;border-radius:0;background:none;color:var(--muted);font-size:11px}
  .nav-item>span{display:block}
  .nav-item .icon{width:24px;height:24px}

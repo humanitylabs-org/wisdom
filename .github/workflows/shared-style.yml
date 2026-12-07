@@ -15,3 +15,19 @@ jobs:
           persist-credentials: false
       - run: python3 -m unittest discover -s tests -p test_shared_style.py -v
       - run: node --test tests/shared-links.test.cjs
+  opaque-overlays:
+    # wisdom#31: every text-bearing floating panel (sheets, pop-ups, top bar, view tabs, nav bar) is opaque in every
+    # skin, hosted with the tokens the shell really sends and standalone. Exact pixels over loud text vs. nothing.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null && npm i --no-audit --no-fund playwright@1 >/dev/null
+          npx playwright install --with-deps chromium
+      - run: NODE_PATH="$RUNNER_TEMP/pw/node_modules" node tests/opaque_overlays_browser.cjs

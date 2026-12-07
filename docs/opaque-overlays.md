@@ -34,6 +34,20 @@ SOURCE_ROOT=<baseline> NODE_PATH=<playwright-modules> \
 
 Raw receipts are retained on the build worker under `<receipt dir>/before.json` and `after.json`. Only CSS, this test, and this note changed.
 
+## Bars (wisdom#31)
+
+The sticky top bar (`.topbar`), the Library/Collections view tabs (`.wisdom-views`) and the nav bar (`.nav`, fixed on
+phones) carry text too. They keep their tint, but paint it over `--app-panel`
+(`var(--wz-panel, var(--wz-base, var(--bg)))`, defined once on `:root` in base.css) with backdrop blur off, hosted
+and standalone. The test adds these three bars and two `sent-*` cases with exactly the tokens the shell's app client
+sends when hosted (transparent canvas, near-transparent surfaces, overlay `rgba(28,19,58,.72)`, no `--wz-panel`),
+dark and light, which run even without `TOKENS_CSS`. The pointer is moved off the panel before the shots (it starts
+at 0,0, over a fixture's first link, and the hover fade made the shots differ). The stale `.wisdom-offline` fixture
+was dropped: that panel no longer exists (offline.js renders a visually hidden status line).
+
+- Before (main): 39 failing comparisons / 104, all `.topbar`, `.wisdom-views`, `.nav`.
+- After: 0 / 104.
+
 ## Deployment handoff — NOT performed
 
 Rebuild the current Runtipi Wisdom image on the build worker with only static/wizard-appearance.css changed; update the image in the installed app's compose file and promote/recreate through Runtipi, preserving the existing data/library mounts. Static files are baked into /app/static, not bind-mounted.

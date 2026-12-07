@@ -26,8 +26,8 @@
 /* Canvas: transparent; the shell's window material shows through. */
 html[data-wz-hosted],html[data-wz-hosted] body,html[data-wz-hosted] #app,html[data-wz-hosted] .w-layout{background:var(--wz-canvas)}
 
-/* Bars: the window material at ~70% with a blur. Sheets: the overlay material. Inputs: ink surfaces. */
-html[data-wz-hosted] .wisdom-views,html[data-wz-hosted] .topbar,html[data-wz-hosted] .nav{background:var(--wz-bar);-webkit-backdrop-filter:saturate(180%) blur(14px);backdrop-filter:saturate(180%) blur(14px)}
+/* Bars: the window material tint over an opaque panel (wisdom#31: text never shows through). Sheets: the overlay material. Inputs: ink surfaces. */
+html[data-wz-hosted] .wisdom-views,html[data-wz-hosted] .topbar,html[data-wz-hosted] .nav{background:linear-gradient(var(--wz-bar),var(--wz-bar)),var(--app-panel);-webkit-backdrop-filter:none;backdrop-filter:none}
 html[data-wz-hosted] .sheet{background:linear-gradient(var(--wz-overlay,transparent),var(--wz-overlay,transparent)),var(--wz-panel,#171512);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
 html[data-wz-hosted] :is(input,textarea,select){background:var(--wz-surface)}
 html[data-wz-hosted] .wisdom-thinker-chip.prioritized .avatar{box-shadow:0 0 0 2px var(--wz-border),0 0 0 4px var(--accent)}
