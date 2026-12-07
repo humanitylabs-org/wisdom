@@ -2,7 +2,7 @@
    Publication icons are rounded squares; headlines and bodies are serif. */
 
 /* Library views */
-.wisdom-views{position:sticky;top:var(--top);z-index:15;display:flex;border-bottom:1px solid var(--line);background:var(--bg);background:color-mix(in srgb,var(--bg) 88%,transparent);-webkit-backdrop-filter:saturate(180%) blur(14px);backdrop-filter:saturate(180%) blur(14px)}
+.wisdom-views{position:sticky;top:var(--top);z-index:15;display:flex;border-bottom:1px solid var(--line);background:var(--bg);background:linear-gradient(color-mix(in srgb,var(--bg) 88%,transparent),color-mix(in srgb,var(--bg) 88%,transparent)),var(--app-panel)}
 .wisdom-views>a{position:relative;display:flex;flex:1;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:50px;color:var(--muted);font-size:15px;font-weight:500;white-space:nowrap;transition:background .15s,color .15s}
 .wisdom-views>a:hover{background:var(--press);color:var(--ink)}
 .wisdom-views>a>span{padding:1px 7px;border-radius:999px;background:var(--raised);color:var(--muted);font-size:12px;font-weight:700}
