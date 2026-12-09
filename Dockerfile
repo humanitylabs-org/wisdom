@@ -1,7 +1,7 @@
 FROM ghcr.io/humanitylabs-org/mirror-python:3.12-slim@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 WISDOM_CONTAINER=1 WISDOM_DATA=/data WISDOM_LIBRARY=/media/Wisdom WISDOM_BASE="" WISDOM_PORT=9200 WISDOM_ADMIT=disabled
 WORKDIR /app
-COPY lookup.py model_router.py ./
+COPY model_router.py ./
 COPY docs/lookup.md ./docs/lookup.md
 COPY start.py starter.py server.py wisdom.py discussions.py library.py collection_export.py collection_revision.py authoring_contract.py authoring_admission.py authoring_toolkit.py mcp_api.py openapi.json ./
 COPY authoring ./authoring/

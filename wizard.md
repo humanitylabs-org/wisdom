@@ -37,12 +37,6 @@ requires:
       tested_on: claude-sonnet-5
       swap: ask
       abilities: [text, streaming, web_search]
-    look-up:
-      label: Look up a word
-      tier: fast
-      tested_on: claude-haiku-4-5
-      swap: ask
-      abilities: [text, streaming]
     chapter-authoring:
       label: Write a chapter
       tier: frontier
