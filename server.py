@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 import contextlib
 import wisdom
-import discussions, library, mcp_api, lookup
+import discussions, library, mcp_api
 
 ROOT = Path(__file__).resolve().parent
 DATA = Path(os.environ.get('WISDOM_DATA', '/data'))
@@ -438,13 +438,6 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(data, dict):
                 raise ValueError('JSON object required')
             path = self.route()
-            if path == '/api/lookup':
-                try:
-                    return self.send(200, lookup.explain(data))
-                except lookup.Unavailable:
-                    return self.send(503, {'error': lookup.UNAVAILABLE})
-            if path == '/api/lookup/stream':
-                return self.lookup_stream(data)
             if path == '/api/discussions':
                 with library.LOCK, discussions.LOCK, db() as c:
                     c.row_factory = sqlite3.Row
@@ -510,51 +503,6 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(400, {'error': 'Collection files unavailable; no export or library change completed'})
         except (ValueError, TypeError, AdmissionError, json.JSONDecodeError) as e:
             return self.send(400, {'error': str(e)})
-
-    def lookup_stream(self, data):
-        """NDJSON: provisional {type:'delta',text}…, then exactly one done or error line."""
-        events = lookup.run(data)
-        try:
-            first = next(events)  # Input errors still get a plain 400 before streaming.
-        except lookup.Unavailable:
-            return self.send(503, {'error': lookup.UNAVAILABLE})
-        except StopIteration:
-            return self.send(503, {'error': lookup.UNAVAILABLE})
-        self.close_connection = True
-        self.send_response(200)
-        for k, v in (('Content-Type', 'application/x-ndjson'), ('Cache-Control', 'no-store'),
-                     ('X-Content-Type-Options', 'nosniff'), ('X-Robots-Tag', 'noindex, nofollow'),
-                     ('X-Accel-Buffering', 'no'), ('Connection', 'close'),
-                     ('Referrer-Policy', 'strict-origin-when-cross-origin'),
-                     ('Content-Security-Policy', "default-src 'none'; frame-ancestors 'self'")):
-            self.send_header(k, v)
-        self.end_headers()
-        def line(value):
-            self.wfile.write(json.dumps(value, ensure_ascii=False).encode() + b'\n')
-            self.wfile.flush()
-        try:
-            item = first
-            while True:
-                kind, value = item
-                line({'type': 'delta', 'text': value} if kind == 'delta' else {'type': 'done', **value})
-                if kind == 'done':
-                    break
-                item = next(events)
-        except (BrokenPipeError, ConnectionResetError):
-            pass  # Reader closed the popover; closing the generator cancels inference.
-        except (lookup.Unavailable, StopIteration):
-            self.stream_error(line, 503, lookup.UNAVAILABLE)
-        except (ValueError, TypeError) as e:
-            self.stream_error(line, 400, str(e))
-        finally:
-            events.close()
-
-    @staticmethod
-    def stream_error(line, status, message):
-        try:
-            line({'type': 'error', 'status': status, 'error': message})
-        except OSError:
-            pass
 
     def request_post(self, data):
         code, out = submit_request(data)

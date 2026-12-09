@@ -875,65 +875,47 @@ function highlightNodes(flow){
  function deactivate(){if(!hlAct)return;hlAct=null;const r=reader();hidePop();if(r)paint(r)}
  // A short selection: shown with handles and the pop-up, saved only if the reader taps Highlight.
  function select(r,s,e,keep){hlAct={id:'sel',pending:true,start:s,end:e,keep:!!keep};paint(r);showActive()}
- // Look up always explains this passage with the independent fast AI route.
- // The explanation streams into the popover; only the validated final text is kept.
- // Successes are edition/context keyed; closed or superseded popovers stay closed.
- let lookupSerial=0,lookupAbort=null;const lookupCache=new Map(),LOOKUP_MODEL='claude-haiku-4-5';
- function lookupCancel(){lookupSerial++;if(lookupAbort){lookupAbort.abort();lookupAbort=null}}
- function lookupContext(r,start){
+ // Look up is the system's AI Look up (WizardApp.lookup.explain, wizard-agent-service issue 885): the fast model of the
+ // owner's own subscription explains the words in this passage. Only the words and ≤800 characters each side cross.
+ // Successes are edition/context keyed; closed or superseded popovers stay closed; a failure says what is missing.
+ let lookupSerial=0;const lookupCache=new Map(),LOOKUP_MODEL='claude-haiku-4-5';
+ function lookupCancel(){lookupSerial++}
+ function lookupContext(r,start,length){
   let pos=0;
   for(const n of highlightNodes(flowOf(r))){
    const end=pos+n.nodeValue.length;
    if(start>=pos&&start<end){
-    const block=n.parentElement.closest('p,li,blockquote,h1,h2,h3,h4');if(!block)return '';
+    const block=n.parentElement.closest('p,li,blockquote,h1,h2,h3,h4');if(!block)return {before:'',after:''};
     const range=document.createRange();range.selectNodeContents(block);range.setEnd(n,start-pos);
-    const at=range.toString().length;return block.textContent.slice(Math.max(0,at-800),at+928).trim();
+    const at=range.toString().length,text=block.textContent;
+    return {before:text.slice(Math.max(0,at-800),at),after:text.slice(at+length,at+length+800)};
    }
    pos=end;
   }
-  return '';
+  return {before:'',after:''};
  }
- async function lookupStream(payload,onDelta,signal){
-  const res=await fetch(new URL('api/lookup/stream',base),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal});
-  if(!res.ok){let d={};try{d=await res.json()}catch{}throw Object.assign(Error(d.error||'Unable to connect'),{status:res.status})}
-  const rd=res.body.getReader(),dec=new TextDecoder();let buf='',bytes=0;
-  for(;;){
-   const {value,done}=await rd.read();if(done)break;
-   bytes+=value.length;if(bytes>65536)throw Error('Oversized explanation');
-   buf+=dec.decode(value,{stream:true});let i;
-   while((i=buf.indexOf('\n'))>=0){
-    const ln=buf.slice(0,i);buf=buf.slice(i+1);if(!ln.trim())continue;const ev=JSON.parse(ln);
-    if(ev.type==='delta'&&typeof ev.text==='string')onDelta(ev.text);
-    else if(ev.type==='done')return ev;
-    else if(ev.type==='error')throw Object.assign(Error(ev.error||'Unavailable'),{status:ev.status});
-    else throw Error('Invalid explanation stream');
-   }
-  }
-  throw Error('Incomplete explanation');
- }
- async function lookupFor(r,t,box,context=''){
+ async function lookupFor(r,t,box,context={}){
   const q=String(t||'').replace(/\s+/g,' ').replace(/^[\s"'“‘(\[]+|[\s"'”’)\],.;:!?]+$/g,'').trim();if(!q)return;
-  if(lookupAbort){lookupAbort.abort();lookupAbort=null}
   const request=++lookupSerial,anchor={getClientRects:()=>[box],getBoundingClientRect:()=>box};
-  const payload={text:q,entry_id:r.dataset.read,body_sha256:r.dataset.bodySha256,...(context?{context}:{})};
-  const key=JSON.stringify(payload),current=()=>request===lookupSerial&&reader()===r&&glossOpen()&&r.dataset.bodySha256===payload.body_sha256;
+  const payload={text:q,before:context.before||'',after:context.after||''};
+  const key=JSON.stringify([r.dataset.read,r.dataset.bodySha256,payload]),sha=r.dataset.bodySha256,current=()=>request===lookupSerial&&reader()===r&&glossOpen()&&r.dataset.bodySha256===sha;
   const show=(en,result)=>showDefinition(r,q,{en,language:result&&result.model!==LOOKUP_MODEL?'Answered by '+result.model:'AI explanation'},anchor);
   if(q.length>128||q.split(' ').length>8){show('Select a word or short phrase to explain.');return}
   const cached=lookupCache.get(key);if(cached){show(cached.text,cached);return}
+  const explain=window.WizardApp?.lookup?.explain;
+  if(typeof explain!=='function'){show('Look up needs a newer Wizard. Update Wizard, then select Look up again.');return}
   show('Explaining…');
-  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),45000);lookupAbort=ctl;
-  let partial='',frame=0;
-  const paint=()=>{frame=0;if(current()&&partial.trim())show(partial.trim()+' …')};
+  let timer;
   try{
-   const result=await lookupStream(payload,piece=>{partial+=piece;if(!frame)frame=requestAnimationFrame(paint)},ctl.signal);
-   if(frame){cancelAnimationFrame(frame);frame=0}
-   if(result.entry_id!==payload.entry_id||result.body_sha256!==payload.body_sha256||(result.model!==LOOKUP_MODEL&&!(result.tested_on===LOOKUP_MODEL&&['owner-swap','owner-pick'].includes(result.chosen)&&typeof result.model==='string'&&result.model))||typeof result.text!=='string'||!result.text.trim()||result.text.length>700||result.text.trim().split(/\s+/).length>70)throw Error('Invalid explanation');
-   lookupCache.set(key,result);if(lookupCache.size>100)lookupCache.delete(lookupCache.keys().next().value);
-   if(current())show(result.text,result);
+   const result=await Promise.race([explain(payload),new Promise((_,no)=>{timer=setTimeout(()=>no(Error('timeout')),45000)})]);
+   if(result&&result.unavailable){if(current())show(typeof result.reason==='string'&&result.reason.trim()?result.reason.trim().slice(0,240):'AI explanation unavailable. Tap Look up again to retry.');return}
+   if(!result||typeof result.model!=='string'||!result.model||typeof result.text!=='string'||!result.text.trim()||result.text.length>700||result.text.trim().split(/\s+/).length>70)throw Error('Invalid explanation');
+   const answer={text:result.text.trim(),model:result.model};
+   lookupCache.set(key,answer);if(lookupCache.size>100)lookupCache.delete(lookupCache.keys().next().value);
+   if(current())show(answer.text,answer);
   }catch(err){
-   if(frame){cancelAnimationFrame(frame);frame=0}
-   if(current())show(err.status===400?'The selection or chapter edition changed. Reopen the chapter and select the term again.':'AI explanation unavailable. Tap Look up again to retry.');
-  }finally{clearTimeout(timer);if(lookupAbort===ctl)lookupAbort=null}
+   if(current())show(/short phrase/.test(String(err&&err.message))?'Select a word or short phrase to explain.':'AI explanation unavailable. Tap Look up again to retry.');
+  }finally{clearTimeout(timer)}
  }
  function activate(id){const h=(data.highlights||[]).find(x=>x.id===id);if(!h||!currentAnchor(h))return;hlAct={id:h.id,start:h.start,end:h.end};const r=reader();paint(r);showActive()}
  async function copyText(t){
@@ -971,7 +953,7 @@ function highlightNodes(flow){
    if(act==='copy'){const ok=await copyText(textFor(flowOf(r),cur.start,cur.end));toast(ok?'Copied.':'Couldn’t copy. Try again.');deactivate();return}
    if(act==='note'){const h=cur.pending?null:(data.highlights||[]).find(x=>x.id===cur.id);deactivate();openNote({r,id:cur.pending?0:cur.id,start:cur.start,end:cur.end,text:textFor(flowOf(r),cur.start,cur.end),note:h?.note||''});return}
    if(act==='highlight'){if(cur.pending)commit(r,cur.start,cur.end,undefined);return}
-   if(act==='lookup'){const t=textFor(flowOf(r),cur.start,cur.end),context=lookupContext(r,cur.start),box=rectsFor(cur.start,cur.end)[0]||p.getBoundingClientRect();deactivate();lookupFor(r,t,box,context);return}
+   if(act==='lookup'){const t=textFor(flowOf(r),cur.start,cur.end),context=lookupContext(r,cur.start,cur.end-cur.start),box=rectsFor(cur.start,cur.end)[0]||p.getBoundingClientRect();deactivate();lookupFor(r,t,box,context);return}
    if(act==='remove'&&!cur.pending){
     // A highlight carrying a note needs a second tap: removing it deletes the note too.
     if((data.highlights||[]).find(x=>x.id===cur.id)?.note&&p.dataset.confirm!==String(cur.id)){p.dataset.confirm=String(cur.id);b.innerHTML='<span class="wb-swatch off"></span>Remove highlight and note?';showActive();return}
