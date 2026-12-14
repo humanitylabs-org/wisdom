@@ -61,6 +61,12 @@ health: /healthz
 switches:
   contract: wizard.app-switches/1
   path: /api/switches
+# Direct calls to a model provider (wizard-os spec/WIZARD_MD.md rule 18, DECISIONS #118): tools/author_chapter.py
+# runs only for a chapter request the owner types (owner-side authoring helper), never in the background.
+cloud_hosts:
+  api.anthropic.com:
+    sends: the chapter request and the source passages you ask it to author from
+    owner_asks: true
 ---
 
 # Wisdom
