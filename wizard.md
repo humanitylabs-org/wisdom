@@ -32,12 +32,14 @@ skill: skill/SKILL.md
 requires:
   models:
     ask-ai:
+      owner_asks: true  # runs only for a request the owner made himself (DECISIONS #118)
       label: Ask AI about a passage or chapter
       tier: standard
       tested_on: claude-sonnet-5
       swap: ask
       abilities: [text, streaming, web_search]
     chapter-authoring:
+      owner_asks: true  # runs only for a request the owner made himself (DECISIONS #118)
       label: Write a chapter
       tier: frontier
       tested_on: claude-opus-5-5
