@@ -106,6 +106,40 @@ class ChatsThread(unittest.TestCase):
             b = self.server.open_discussion_thread(self.t['id'])
         self.assertTrue(b['started']); self.assertIsNone(b['reply'])
 
+    def test_a_chat_from_before_the_app_token_still_opens(self):
+        """The Agent Service hides a chat Wisdom started without its token: unreadable (404), and its id taken (409)."""
+        with patch.object(self.server, '_wizard', self.fake):
+            a = self.server.open_discussion_thread(self.t['id'])
+        def hidden(method, path, body, headers=None, timeout=10):
+            self.calls.append((method, path, body))
+            error = self.server.AdmissionError('Wizard answered HTTP %d on x' % (404 if method == 'GET' else 409))
+            error.status = 404 if method == 'GET' else 409
+            raise error
+        with patch.object(self.server, '_wizard', hidden):
+            b = self.server.open_discussion_thread(self.t['id'])
+        self.assertEqual(b['session_id'], a['session_id'])
+        self.assertTrue(b['started']); self.assertIsNone(b['reply'])
+
+    def test_requests_carry_wisdoms_own_token(self):
+        import http.server, threading
+        seen = []
+        class Service(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a): pass
+            def do_GET(self):
+                seen.append(self.headers.get('Authorization'))
+                self.send_response(200 if seen[-1] else 401); self.end_headers(); self.wfile.write(b'{}')
+        srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Service)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            with patch.object(self.server, 'WIZARD_ORIGIN', 'http://127.0.0.1:%d' % srv.server_port):
+                with patch.object(self.server, 'AGENT_TOKEN', 'wisdom-token'):
+                    self.server._wizard('GET', '/wizard/hermes/v1/runs/r', None)
+                with patch.object(self.server, 'AGENT_TOKEN', ''), self.assertRaises(self.server.AdmissionError) as e:
+                    self.server._wizard('GET', '/wizard/hermes/v1/runs/r', None)
+            self.assertEqual(seen, ['Bearer wisdom-token', None]); self.assertEqual(e.exception.status, 401)
+        finally:
+            srv.shutdown(); srv.server_close()
+
     def test_earlier_wisdom_turns_carry_over(self):
         with d.connection() as c:
             c.execute("INSERT INTO wisdom_discussion_messages(id,thread_id,role,content,state,created) VALUES('m1',?,'user','What is a map?','complete','x')", (self.t['id'],))

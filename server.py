@@ -26,12 +26,15 @@ STATIC = {'sw.js', 'offline-sw.js', 'offline-kit.js', 'offline.js', 'discussions
 # (wizard-os-home live.js send()): create a wizard-mobile session, then start a run in it.
 # WISDOM_ADMIT=stub fakes admission (tests/QA never spawn builds); WISDOM_ADMIT=fail simulates an outage.
 WIZARD_ORIGIN = os.environ.get('WISDOM_WIZARD_ORIGIN', '')
+# Wisdom's own app token (the App Manager fills it in). With it the Agent Service lets Wisdom reach the chats it
+# started, and no others; without one it answers 401 (wizard-agent-service#1083, docs/app-threads.md).
+AGENT_TOKEN = os.environ.get('WISDOM_AGENT_INBOX_TOKEN', '').strip()
 ADMIT = os.environ.get('WISDOM_ADMIT', 'disabled')
 
 
 
 class AdmissionError(Exception):
-    pass
+    status = 0      # the Agent Service's HTTP status, when it answered
 
 
 def request_input(text):
@@ -41,14 +44,17 @@ def request_input(text):
 
 def _wizard(method, path, body, headers=None, timeout=10):
     req = urllib.request.Request(WIZARD_ORIGIN + path, method=method, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={'Content-Type': 'application/json', **(headers or {})})
+                                 headers={'Content-Type': 'application/json',
+                                          **({'Authorization': 'Bearer ' + AGENT_TOKEN} if AGENT_TOKEN else {}), **(headers or {})})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             raw = r.read(2 * 1024 * 1024 + 1)
             if len(raw) > 2 * 1024 * 1024:
                 raise AdmissionError('Agent Service response exceeded the bounded route receipt')
     except urllib.error.HTTPError as e:
-        raise AdmissionError(f'Wizard answered HTTP {e.code} on {path.rsplit("/", 1)[-1]}') from e
+        error = AdmissionError(f'Wizard answered HTTP {e.code} on {path.rsplit("/", 1)[-1]}')
+        error.status = e.code
+        raise error from e
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         raise AdmissionError(f'Wizard could not be reached ({getattr(e, "reason", e)})') from e
     try:
@@ -146,9 +152,16 @@ def open_discussion_thread(ident):
         session = lookup(sid, suffix)
         if session is None:
             # Same id on every retry; never create another session after an uncertain create.
-            session = _wizard('POST', '/wizard/hermes/api/sessions' + suffix,
-                              {'source': 'wizard-mobile', 'id': sid, 'title': title,
-                                                             **({'agent': agent} if agent else {}), **model}).get('session') or {}
+            try:
+                session = _wizard('POST', '/wizard/hermes/api/sessions' + suffix,
+                                  {'source': 'wizard-mobile', 'id': sid, 'title': title,
+                                                                 **({'agent': agent} if agent else {}), **model}).get('session') or {}
+            except AdmissionError as e:
+                if e.status != 409:
+                    raise
+                # The chat is there, but Wisdom started it before it had its own token, so it can't read it. The
+                # owner can: open it as it is.
+                return {'session_id': sid, 'agent': agent, 'title': title, 'started': True, 'reply': None}
             if session.get('id') not in (None, sid):
                 raise AdmissionError('Wizard returned a different thread')
         if route['orphan_session_id'] and not route['orphan_archived']:
