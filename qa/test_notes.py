@@ -84,6 +84,11 @@ class Notes(unittest.TestCase):
         tool = next(t for t in mcp_api.TOOLS if t['name'] == 'wisdom_highlight')
         self.assertIn('note', tool['inputSchema']['properties']['action']['enum'])
 
+    def test_a_chapter_links_to_its_own_page(self):  # wizard-os#2017
+        _, out = mcp_api.dispatch({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
+                                   'params': {'name': 'wisdom_chapter', 'arguments': {'id': ENTRY}}})
+        self.assertEqual(json.loads(out['result']['content'][0]['text'])['link'], '/wizard-os-home/?open=wisdom&page=%23%2Fread%2F' + ENTRY)
+
     def test_pre_note_database_upgrades_in_place(self):
         with server.db() as c:
             c.execute('DROP TABLE wisdom_highlights')

@@ -1,6 +1,19 @@
 """Stateless Streamable HTTP MCP, using the same engine operations as the view."""
 import base64, binascii, json
+from urllib.parse import quote
 import library, wisdom
+
+
+def add_links(name, result):
+    """An answer with a `link` on each chapter it names: it opens that chapter in Wisdom inside Wizard (wizard-os#2017,
+    wizard-os spec/ITEM_LINKS.md; static/wisdom.js parseRoute)."""
+    def one(entry):
+        return {**entry, 'link': '/wizard-os-home/?open=wisdom&page=' + quote('#/read/' + quote(entry['id'], safe=''), safe='')}
+    if name == 'wisdom_chapter':
+        return one(result)
+    if name == 'wisdom_recent_reading':
+        return {**result, 'entries': [one(e) for e in result['entries']]}
+    return result
 
 
 def schema(props, required=()):
@@ -18,8 +31,8 @@ TOOLS = [
     {'name': 'wisdom_export_preview', 'description': 'Preview exactly one enabled collection download: chapters, files, digests and rights. No personal state; never publishes.', 'inputSchema': schema({'id': S}, ['id'])},
     {'name': 'wisdom_export', 'description': 'Download the previewed collection as ZIP base64 only after explicit user confirmation. Requires preview sha256 and confirm:true. Never publishes or changes library scope.', 'inputSchema': schema({'id': S, 'sha256': S, 'confirm': {'type': 'boolean', 'const': True}}, ['id', 'sha256', 'confirm'])},
     {'name': 'wisdom_library', 'description': 'List imported bundles and the explicitly configured collection source.', 'inputSchema': schema({})},
-    {'name': 'wisdom_recent_reading', 'description': 'What the owner read lately, newest first (opened or finished), each with the full chapter text and their highlights. Use for "the passage I read this morning". limit 1-20 (default 3); since = ISO time.', 'inputSchema': schema({'limit': {'type': 'integer'}, 'since': S})},
-    {'name': 'wisdom_chapter', 'description': 'One chapter by id, or by a words-in-the-title match, with its full text and the owner\'s highlights.', 'inputSchema': schema({'id': S, 'title': S})},
+    {'name': 'wisdom_recent_reading', 'description': 'What the owner read lately, newest first (opened or finished), each with the full chapter text and their highlights. Use for "the passage I read this morning". limit 1-20 (default 3); since = ISO time. Each has a `link` that opens that chapter in Wisdom: when you mention one to the owner, give it as a Markdown link, copied exactly.', 'inputSchema': schema({'limit': {'type': 'integer'}, 'since': S})},
+    {'name': 'wisdom_chapter', 'description': 'One chapter by id, or by a words-in-the-title match, with its full text and the owner\'s highlights. `link` opens it in Wisdom.', 'inputSchema': schema({'id': S, 'title': S})},
     {'name': 'wisdom_state', 'description': 'Read enabled collections, chapters, progress and highlights.', 'inputSchema': schema({})},
     {'name': 'wisdom_import', 'description': 'Preview/stage a version-1 ZIP document bundle. It stays disabled until explicitly enabled.', 'inputSchema': schema({'zip_base64': S}, ['zip_base64'])},
     {'name': 'wisdom_source_import', 'description': 'Stage one id from the configured manifest source only.', 'inputSchema': schema({'id': S}, ['id'])},
@@ -96,6 +109,7 @@ def dispatch(d):
                     result = wisdom.react(c, a)
                 else:
                     result = wisdom.highlight(c, a)
+            result = add_links(name, result)
             out['result'] = {'content': [{'type': 'text', 'text': json.dumps(result)}], 'isError': False}
         except (ValueError, TypeError, OSError, AttributeError, binascii.Error, server.AdmissionError) as e:
             out['result'] = {'content': [{'type': 'text', 'text': str(e)}], 'isError': True}
