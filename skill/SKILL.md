@@ -189,8 +189,9 @@ and code. This adds annotations; it does not author or rewrite chapters.
 
 ## App operations
 
-- `wisdom_chapter` and `wisdom_recent_reading` return a `link` per chapter that opens exactly that
-  chapter in Wisdom. When you mention one, give it as a Markdown link with its title, copied exactly.
+- Every chapter, collection and highlight a tool returns has a `link` that opens exactly that one in Wisdom (a
+  highlight opens its chapter), and so does a bundle once it is enabled. When you add or mention one, give it as a
+  Markdown link with its title, copied exactly.
 - `wisdom_request`: save typed text (or retry seq). Explicit pinned Service route
   only; `qa:true` never launches work. Admission is not fulfilment.
 - `wisdom_request_route {seq}`: actual route evidence. Accepted is not confirmed.

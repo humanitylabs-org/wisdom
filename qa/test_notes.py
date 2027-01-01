@@ -84,10 +84,23 @@ class Notes(unittest.TestCase):
         tool = next(t for t in mcp_api.TOOLS if t['name'] == 'wisdom_highlight')
         self.assertIn('note', tool['inputSchema']['properties']['action']['enum'])
 
-    def test_a_chapter_links_to_its_own_page(self):  # wizard-os#2017
-        _, out = mcp_api.dispatch({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
-                                   'params': {'name': 'wisdom_chapter', 'arguments': {'id': ENTRY}}})
-        self.assertEqual(json.loads(out['result']['content'][0]['text'])['link'], '/wizard-os-home/?open=wisdom&page=%23%2Fread%2F' + ENTRY)
+    def test_every_item_an_agent_gets_links_to_its_own_page(self):  # wizard-os#2017
+        def tool(name, **args):
+            _, out = mcp_api.dispatch({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': name, 'arguments': args}})
+            self.assertFalse(out['result']['isError'], out)
+            return json.loads(out['result']['content'][0]['text'])
+        chapter = '/wizard-os-home/?open=wisdom&page=%23%2Fread%2F' + ENTRY
+        collection = '/wizard-os-home/?open=wisdom&page=%23%2Fcollection%2Fexample-collection'
+        self.assertEqual(tool('wisdom_chapter', id=ENTRY)['link'], chapter)
+        marked = tool('wisdom_highlight', action='add', entry_id=ENTRY, start=0, end=5, text=self.a, body_sha256=self.entry['body_sha256'])
+        self.assertEqual([h['link'] for h in marked['highlights']], [chapter])
+        state = tool('wisdom_state')
+        self.assertEqual([[x['link'] for x in state[k]] for k in ('entries', 'collections', 'highlights')], [[chapter], [collection], [chapter]])
+        self.assertEqual(tool('wisdom_library')['bundles'][0]['link'], collection)
+        self.assertNotIn('link', tool('wisdom_bundle', id='example', action='disable'), 'not in Wisdom now, so nothing to open')
+        self.assertEqual(tool('wisdom_bundle', id='example', action='enable')['link'], collection)
+        with server.db() as c:
+            self.assertNotIn('link', wisdom.state(c)['entries'][0], "the page's own API is unchanged")
 
     def test_pre_note_database_upgrades_in_place(self):
         with server.db() as c:

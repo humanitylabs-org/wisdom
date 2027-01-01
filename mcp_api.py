@@ -4,16 +4,31 @@ from urllib.parse import quote
 import library, wisdom
 
 
-def add_links(name, result):
-    """An answer with a `link` on each chapter it names: it opens that chapter in Wisdom inside Wizard (wizard-os#2017,
-    wizard-os spec/ITEM_LINKS.md; static/wisdom.js parseRoute)."""
-    def one(entry):
-        return {**entry, 'link': '/wizard-os-home/?open=wisdom&page=' + quote('#/read/' + quote(entry['id'], safe=''), safe='')}
+def item_link(kind, item_id):
+    """A relative link that opens one chapter or collection in Wisdom inside Wizard (wizard-os#2017, wizard-os
+    spec/ITEM_LINKS.md; static/wisdom.js parseRoute)."""
+    return '/wizard-os-home/?open=wisdom&page=' + quote(f'#/{kind}/' + quote(str(item_id), safe=''), safe='')
+
+
+def add_links(name, result, collections_of):
+    """An answer with a `link` on each item it names: a chapter, a collection, a highlight (its chapter) and an enabled
+    bundle (its collection; `collections` names each one when it holds more). A bundle that is not enabled is not in
+    Wisdom yet, so it has no link."""
+    def bundle(b):
+        ids = collections_of(b['id']) if b.get('status') == 'enabled' else []
+        links = [{'id': i, 'link': item_link('collection', i)} for i in ids]
+        return {**b, **({'link': links[0]['link']} if links else {}), **({'collection_links': links} if len(links) > 1 else {})}
+    if name == 'wisdom_library':
+        return {**result, 'bundles': [bundle(b) for b in result['bundles']]}
+    if name in ('wisdom_bundle', 'wisdom_import', 'wisdom_source_import'):
+        return bundle(result)
     if name == 'wisdom_chapter':
-        return one(result)
-    if name == 'wisdom_recent_reading':
-        return {**result, 'entries': [one(e) for e in result['entries']]}
-    return result
+        return {**result, 'link': item_link('read', result['id'])}
+    out = dict(result)
+    for key, kind, field in (('entries', 'read', 'id'), ('collections', 'collection', 'id'), ('highlights', 'read', 'entry_id')):
+        if isinstance(out.get(key), list):
+            out[key] = [{**x, 'link': item_link(kind, x[field])} if isinstance(x, dict) and x.get(field) else x for x in out[key]]
+    return out
 
 
 def schema(props, required=()):
@@ -30,15 +45,15 @@ TOOLS = [
     {'name': 'wisdom_request', 'description': 'Durably save a typed request, and send only if the operator enabled optional Agent Service. QA true never launches work.', 'inputSchema': schema({'text': S, 'seq': {'type': 'integer'}, 'qa': {'type': 'boolean'}})},
     {'name': 'wisdom_export_preview', 'description': 'Preview exactly one enabled collection download: chapters, files, digests and rights. No personal state; never publishes.', 'inputSchema': schema({'id': S}, ['id'])},
     {'name': 'wisdom_export', 'description': 'Download the previewed collection as ZIP base64 only after explicit user confirmation. Requires preview sha256 and confirm:true. Never publishes or changes library scope.', 'inputSchema': schema({'id': S, 'sha256': S, 'confirm': {'type': 'boolean', 'const': True}}, ['id', 'sha256', 'confirm'])},
-    {'name': 'wisdom_library', 'description': 'List imported bundles and the explicitly configured collection source.', 'inputSchema': schema({})},
+    {'name': 'wisdom_library', 'description': 'List imported bundles and the explicitly configured collection source. An enabled one has a `link` that opens its collection in Wisdom.', 'inputSchema': schema({})},
     {'name': 'wisdom_recent_reading', 'description': 'What the owner read lately, newest first (opened or finished), each with the full chapter text and their highlights. Use for "the passage I read this morning". limit 1-20 (default 3); since = ISO time. Each has a `link` that opens that chapter in Wisdom: when you mention one to the owner, give it as a Markdown link, copied exactly.', 'inputSchema': schema({'limit': {'type': 'integer'}, 'since': S})},
     {'name': 'wisdom_chapter', 'description': 'One chapter by id, or by a words-in-the-title match, with its full text and the owner\'s highlights. `link` opens it in Wisdom.', 'inputSchema': schema({'id': S, 'title': S})},
-    {'name': 'wisdom_state', 'description': 'Read enabled collections, chapters, progress and highlights.', 'inputSchema': schema({})},
+    {'name': 'wisdom_state', 'description': 'Read enabled collections, chapters, progress and highlights. Each has a `link` that opens it in Wisdom: when you mention one to the owner, give it as a Markdown link, copied exactly.', 'inputSchema': schema({})},
     {'name': 'wisdom_import', 'description': 'Preview/stage a version-1 ZIP document bundle. It stays disabled until explicitly enabled.', 'inputSchema': schema({'zip_base64': S}, ['zip_base64'])},
     {'name': 'wisdom_source_import', 'description': 'Stage one id from the configured manifest source only.', 'inputSchema': schema({'id': S}, ['id'])},
-    {'name': 'wisdom_bundle', 'description': 'Enable/install, disable, or remove from library. All actions retain bundle files and personal state.', 'inputSchema': schema({'id': S, 'action': {'type': 'string', 'enum': ['enable', 'disable', 'remove']}}, ['id', 'action'])},
+    {'name': 'wisdom_bundle', 'description': 'Enable/install, disable, or remove from library. All actions retain bundle files and personal state. After enable, `link` opens the collection in Wisdom: give it to the owner as a Markdown link, copied exactly.', 'inputSchema': schema({'id': S, 'action': {'type': 'string', 'enum': ['enable', 'disable', 'remove']}}, ['id', 'action'])},
     {'name': 'wisdom_reaction', 'description': 'Save a chapter/thinker reaction using the documented HTTP reaction payload.', 'inputSchema': schema({'kind': S, 'id': S, 'field': S, 'value': {'type': ['boolean', 'integer']}}, ['kind', 'id', 'field', 'value'])},
-    {'name': 'wisdom_highlight', 'description': 'Add a highlight bound to displayed body_sha256 (entry_id,start,end,text,body_sha256, optional note); stale or missing identity fails. Remove one by id, or set/clear its note with {action:"note",id,note}.', 'inputSchema': schema({'action': {'type': 'string', 'enum': ['add', 'remove', 'note']}, 'entry_id': S, 'start': {'type': 'integer'}, 'end': {'type': 'integer'}, 'text': S, 'body_sha256': S, 'id': {'type': 'integer'}, 'note': {'type': 'string', 'maxLength': 8000}}, ['action'])},
+    {'name': 'wisdom_highlight', 'description': 'Add a highlight bound to displayed body_sha256 (entry_id,start,end,text,body_sha256, optional note); stale or missing identity fails. Remove one by id, or set/clear its note with {action:"note",id,note}. Each highlight in the answer has a `link` that opens its chapter.', 'inputSchema': schema({'action': {'type': 'string', 'enum': ['add', 'remove', 'note']}, 'entry_id': S, 'start': {'type': 'integer'}, 'end': {'type': 'integer'}, 'text': S, 'body_sha256': S, 'id': {'type': 'integer'}, 'note': {'type': 'string', 'maxLength': 8000}}, ['action'])},
 ]
 
 
@@ -109,7 +124,7 @@ def dispatch(d):
                     result = wisdom.react(c, a)
                 else:
                     result = wisdom.highlight(c, a)
-            result = add_links(name, result)
+                result = add_links(name, result, lambda b: [x['id'] for x in wisdom.catalog()['collections'] if x.get('bundle_id') == b])
             out['result'] = {'content': [{'type': 'text', 'text': json.dumps(result)}], 'isError': False}
         except (ValueError, TypeError, OSError, AttributeError, binascii.Error, server.AdmissionError) as e:
             out['result'] = {'content': [{'type': 'text', 'text': str(e)}], 'isError': True}
