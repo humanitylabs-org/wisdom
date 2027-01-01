@@ -122,8 +122,8 @@ class Portable(unittest.TestCase):
   rpc('wisdom_import',{'zip_base64':base64.b64encode(bundle()).decode()});rpc('wisdom_bundle',{'id':'example','action':'enable'})
   rpc('wisdom_reaction',{'kind':'entry','id':'example-chapter','field':'saved','value':True})
   # wizard-os#2017: an agent's answer is the API's plus a `link` on each item (qa.test_notes checks the links).
-        def bare(v):return {k:bare(x) for k,x in v.items() if k!='link'} if isinstance(v,dict) else [bare(x) for x in v] if isinstance(v,list) else v
-        self.assertEqual(bare(rpc('wisdom_state')),self.call('/api/wisdom')[1]);self.assertEqual(bare(rpc('wisdom_library')),self.call('/api/library')[1])
+  def bare(v):return {k:bare(x) for k,x in v.items() if k!='link'} if isinstance(v,dict) else [bare(x) for x in v] if isinstance(v,list) else v
+  self.assertEqual(bare(rpc('wisdom_state')),self.call('/api/wisdom')[1]);self.assertEqual(bare(rpc('wisdom_library')),self.call('/api/library')[1])
 
  def test_recent_reading_returns_last_read_chapter_with_text_and_highlights(self):
   # owner request, 23 Oct 2026: Philosopher should answer "the passage I read this morning" from the real text.
