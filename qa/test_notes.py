@@ -98,9 +98,26 @@ class Notes(unittest.TestCase):
         self.assertEqual([[x['link'] for x in state[k]] for k in ('entries', 'collections', 'highlights')], [[chapter], [collection], [chapter]])
         self.assertEqual(tool('wisdom_library')['bundles'][0]['link'], collection)
         self.assertNotIn('link', tool('wisdom_bundle', id='example', action='disable'), 'not in Wisdom now, so nothing to open')
+        self.assertNotIn('link', tool('wisdom_state')['highlights'][0], 'its chapter is not in Wisdom now')
         self.assertEqual(tool('wisdom_bundle', id='example', action='enable')['link'], collection)
         with server.db() as c:
             self.assertNotIn('link', wisdom.state(c)['entries'][0], "the page's own API is unchanged")
+        tool('wisdom_reaction', kind='entry', id=ENTRY, field='read', value=True)
+        self.assertEqual([e['link'] for e in tool('wisdom_recent_reading')['entries']], [chapter])
+
+    def test_a_bundle_of_two_collections_names_both_and_the_catalog_is_read_once(self):  # wizard-os#2017
+        bundles = {'bundles': [{'id': b, 'status': 'enabled'} for b in 'abc'] + [{'id': 'off', 'status': 'staged'}]}
+        reads = []
+
+        def catalog():
+            reads.append(1)
+            return {'entries': [], 'collections': [{'id': f'{b}-{n}', 'bundle_id': b} for b in 'abc' for n in (1, 2)]}
+        import functools
+        a, _, _, off = mcp_api.add_links('wisdom_library', bundles, functools.cache(catalog))['bundles']
+        self.assertEqual([x['id'] for x in a['collection_links']], ['a-1', 'a-2'])
+        self.assertEqual(a['link'], a['collection_links'][0]['link'])
+        self.assertNotIn('link', off)
+        self.assertEqual(len(reads), 1)
 
     def test_pre_note_database_upgrades_in_place(self):
         with server.db() as c:

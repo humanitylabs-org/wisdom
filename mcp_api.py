@@ -1,5 +1,5 @@
 """Stateless Streamable HTTP MCP, using the same engine operations as the view."""
-import base64, binascii, json
+import base64, binascii, functools, json
 from urllib.parse import quote
 import library, wisdom
 
@@ -10,12 +10,12 @@ def item_link(kind, item_id):
     return '/wizard-os-home/?open=wisdom&page=' + quote(f'#/{kind}/' + quote(str(item_id), safe=''), safe='')
 
 
-def add_links(name, result, collections_of):
+def add_links(name, result, catalog):
     """An answer with a `link` on each item it names: a chapter, a collection, a highlight (its chapter) and an enabled
-    bundle (its collection; `collections` names each one when it holds more). A bundle that is not enabled is not in
-    Wisdom yet, so it has no link."""
+    bundle (its collection; `collection_links` names each one when it holds more). What is not enabled is not in Wisdom
+    now, so it has no link. `catalog` reads every enabled bundle: at most once per answer, and only when it is needed."""
     def bundle(b):
-        ids = collections_of(b['id']) if b.get('status') == 'enabled' else []
+        ids = [x['id'] for x in catalog()['collections'] if x.get('bundle_id') == b['id']] if b.get('status') == 'enabled' else []
         links = [{'id': i, 'link': item_link('collection', i)} for i in ids]
         return {**b, **({'link': links[0]['link']} if links else {}), **({'collection_links': links} if len(links) > 1 else {})}
     if name == 'wisdom_library':
@@ -25,9 +25,10 @@ def add_links(name, result, collections_of):
     if name == 'wisdom_chapter':
         return {**result, 'link': item_link('read', result['id'])}
     out = dict(result)
+    shown = {e['id'] for e in (out.get('entries') or catalog()['entries'])} if out.get('highlights') else ()
     for key, kind, field in (('entries', 'read', 'id'), ('collections', 'collection', 'id'), ('highlights', 'read', 'entry_id')):
         if isinstance(out.get(key), list):
-            out[key] = [{**x, 'link': item_link(kind, x[field])} if isinstance(x, dict) and x.get(field) else x for x in out[key]]
+            out[key] = [{**x, 'link': item_link(kind, x[field])} if key != 'highlights' or x[field] in shown else x for x in out[key]]
     return out
 
 
@@ -124,7 +125,7 @@ def dispatch(d):
                     result = wisdom.react(c, a)
                 else:
                     result = wisdom.highlight(c, a)
-                result = add_links(name, result, lambda b: [x['id'] for x in wisdom.catalog()['collections'] if x.get('bundle_id') == b])
+                result = add_links(name, result, functools.cache(wisdom.catalog))
             out['result'] = {'content': [{'type': 'text', 'text': json.dumps(result)}], 'isError': False}
         except (ValueError, TypeError, OSError, AttributeError, binascii.Error, server.AdmissionError) as e:
             out['result'] = {'content': [{'type': 'text', 'text': str(e)}], 'isError': True}
